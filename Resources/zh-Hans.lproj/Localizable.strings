@@ -7,8 +7,6 @@
 "settings" = "设置";
 "photo_duration" = "每张图片显示时长";
 "seconds" = "%ld 秒";
-"resize" = "窗口随媒体调整";
-"resize_help" = "关闭时保持窗口大小；开启时按图片或视频比例调整，限制在屏幕内。全屏时不调整。";
 "video_progress" = "视频进度";
 "quit" = "退出 Reelflow";
 "file" = "文件";
@@ -25,3 +23,12 @@
 "language" = "语言";
 "system" = "跟随系统";
 "language_help" = "应用文案立即切换；系统对话框的语言由 macOS 决定。";
+"welcome_tagline" = "让照片与视频连续播放";
+"welcome_hint" = "支持多选文件夹 · 自动包含子文件夹";
+"window_size" = "窗口大小";
+"window_fixed" = "保持固定";
+"window_fit" = "适应媒体";
+"resize_help" = "保持当前窗口大小，或按媒体比例调整并限制在屏幕内。全屏时不调整。";
+"appearance" = "外观";
+"appearance_light" = "浅色";
+"appearance_dark" = "深色";

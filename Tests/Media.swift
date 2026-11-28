@@ -66,6 +66,7 @@ func runMediaRegression(_ delegate: AppDelegate) throws {
     delegate.interval.selectItem(at: 0)
     delegate.showImage()
     try check(wait(5, until: { delegate.imageView.image != nil }), "image loads")
+    try check(delegate.welcomeView.isHidden && !delegate.playbackPanel.isHidden, "loaded media replaces welcome with playback controls")
     try check(wait(5, until: { delegate.currentIsVideo && delegate.player.currentItem?.status == .readyToPlay }), "image timer advances to playable video")
     try check(delegate.timer?.isValid != true, "image timer does not truncate video")
     try check(wait(5, until: { delegate.player.currentTime().seconds > 0.15 }), "video advances")

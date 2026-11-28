@@ -37,14 +37,15 @@ func runLocalizationRegression(_ delegate: AppDelegate) {
         delegate.languagePicker.selectItem(at: selection)
         delegate.languageChanged()
         settle()
-        check(delegate.chooseButton.title == title, "switch updates visible controls")
+        check(delegate.chooseButton.toolTip == title && delegate.chooseButton.title.isEmpty && delegate.welcomeView.chooseButton.title == title, "switch updates visible controls")
+        check(!delegate.welcomeView.isHidden && delegate.playbackPanel.isHidden, "empty launch shows welcome instead of playback controls")
         check(delegate.interval.indexOfSelectedItem == 4, "switch preserves photo duration")
         let content = delegate.window.contentView!
         check(content.bounds.contains(content.subviews.last!.frame), "localized controls fit minimum window")
         delegate.showSettings()
         settle()
         let settings = delegate.settingsPopover.contentViewController!.view
-        for control in [delegate.durationTitle, delegate.interval, delegate.resizeToggle, delegate.languageTitle, delegate.languagePicker] {
+        for control in [delegate.durationTitle, delegate.interval, delegate.resizeMode, delegate.languageTitle, delegate.languagePicker, delegate.appearanceTitle, delegate.appearancePicker] {
             check(settings.bounds.contains(control.convert(control.bounds, to: settings)), "settings control fits localized popover")
         }
         delegate.settingsPopover.performClose(nil)
@@ -66,5 +67,26 @@ func runLocalizationRegression(_ delegate: AppDelegate) {
         delegate.files = []
     }
     check(UserDefaults(suiteName: suite)!.string(forKey: "appLanguage") == "zh-Hans", "language preference persists")
+    for (selection, name) in [(2, NSAppearance.Name.darkAqua), (1, NSAppearance.Name.aqua)] {
+        let request = delegate.generation
+        delegate.appearancePicker.selectItem(at: selection)
+        delegate.appearanceChanged()
+        settle()
+        check(delegate.window.appearance?.name == name && delegate.settingsPopover.appearance?.name == name,
+              "appearance applies to window and settings")
+        check(delegate.generation == request, "appearance change does not reload media")
+        delegate.languagePicker.selectItem(at: 1)
+        delegate.languageChanged()
+        check(delegate.appearancePicker.indexOfSelectedItem == selection, "language switch preserves appearance")
+        check(UserDefaults(suiteName: suite)!.string(forKey: "appAppearance") == delegate.appearanceChoices[selection],
+              "appearance preference persists")
+        delegate.window.appearance = nil
+        delegate.restoreSettings()
+        check(delegate.window.appearance?.name == name, "saved appearance restores")
+    }
+    delegate.appearancePicker.selectItem(at: 0)
+    delegate.appearanceChanged()
+    check(NSApp.appearance == nil && delegate.window.appearance == nil && delegate.settingsPopover.appearance == nil,
+          "follow system removes appearance overrides")
     delegate.window.orderOut(nil)
 }

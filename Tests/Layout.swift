@@ -47,13 +47,13 @@ func runLayoutRegression(_ delegate: AppDelegate) {
     guard delegate.settingsPopover.isShown,
           let settingsView = delegate.settingsPopover.contentViewController?.view,
           settingsView.bounds.contains(delegate.interval.convert(delegate.interval.bounds, to: settingsView)),
-          settingsView.bounds.contains(delegate.resizeToggle.convert(delegate.resizeToggle.bounds, to: settingsView)) else {
+          settingsView.bounds.contains(delegate.resizeMode.convert(delegate.resizeMode.bounds, to: settingsView)) else {
         fputs("FAIL: settings controls outside popover\n", stderr)
         exit(1)
     }
     delegate.settingsPopover.performClose(nil)
     print("PASS: settings popover opens and contains both controls")
-    delegate.resizeToggle.state = .on
+    delegate.resizeMode.selectItem(at: 1)
     var resizedFrames: [NSRect] = []
     for imageSize in [NSSize(width: 8000, height: 4000), NSSize(width: 4000, height: 8000)] {
         delegate.imageView.image = NSImage(size: imageSize)
@@ -71,7 +71,7 @@ func runLayoutRegression(_ delegate: AppDelegate) {
         fputs("FAIL: toggle did not resize window for different image proportions\n", stderr)
         exit(1)
     }
-    delegate.resizeToggle.state = .off
+    delegate.resizeMode.selectItem(at: 0)
     let frozenFrame = window.frame
     delegate.imageView.image = NSImage(size: NSSize(width: 9000, height: 1000))
     delegate.resizeModeChanged()
@@ -83,13 +83,14 @@ func runLayoutRegression(_ delegate: AppDelegate) {
     print("PASS: disabling automatic sizing preserves current window")
     delegate.interval.selectItem(at: 4)
     delegate.intervalChanged()
-    delegate.resizeToggle.state = .on
+    delegate.resizeMode.selectItem(at: 1)
     delegate.resizeModeChanged()
     let restored = AppDelegate()
     restored.preferences = UserDefaults(suiteName: suite)!
     restored.interval.addItems(withTitles: delegate.interval.itemTitles)
+    restored.resizeMode.addItems(withTitles: ["Fixed", "Fit"])
     restored.restoreSettings()
-    guard restored.interval.indexOfSelectedItem == 4, restored.resizeToggle.state == .on else {
+    guard restored.interval.indexOfSelectedItem == 4, restored.resizeMode.indexOfSelectedItem == 1 else {
         fputs("FAIL: settings did not survive a fresh instance\n", stderr)
         exit(1)
     }

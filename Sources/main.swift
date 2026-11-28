@@ -99,6 +99,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let durationLabel = NSTextField(labelWithString: "--:--")
     let progressRow = NSStackView()
     var panelHeight: NSLayoutConstraint!
+    var playbackPanel: NSView!
+    var welcomeView: WelcomeView!
     let settingsPopover = NSPopover()
     let settingsButton = NSButton(title: "", target: nil, action: nil)
     var scrubbing = false
@@ -112,6 +114,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let durationTitle = NSTextField(labelWithString: "")
     let languageTitle = NSTextField(labelWithString: "")
     let languagePicker = NSPopUpButton()
+    let appearanceTitle = NSTextField(labelWithString: "")
+    let appearancePicker = NSPopUpButton()
+    let appearanceChoices = ["system", "light", "dark"]
     var emptyStatusKey = "welcome"
     var scanningFolderCount: Int?
     let status = NSTextField(labelWithString: "")
@@ -122,7 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var preferences = UserDefaults.standard
     let imageDurations: [Double] = [1, 2, 3, 5, 10, 30]
     let interval = NSPopUpButton()
-    let resizeToggle = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    let resizeTitle = NSTextField(labelWithString: "")
+    let resizeMode = NSPopUpButton()
     var files: [URL] = []
     var index = 0
     var playing = false
@@ -158,6 +164,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mediaStage.bottomAnchor.constraint(equalTo: content.bottomAnchor)
         ])
         createMediaView()
+        let icon = localizer.bundle.url(forResource: "AppIcon", withExtension: "icns").flatMap(NSImage.init(contentsOf:))
+        welcomeView = WelcomeView(icon: icon)
+        welcomeView.translatesAutoresizingMaskIntoConstraints = false
+        welcomeView.chooseButton.target = self
+        welcomeView.chooseButton.action = #selector(chooseFolders)
+        welcomeView.settingsButton.target = self
+        welcomeView.settingsButton.action = #selector(showSettings)
+        content.addSubview(welcomeView)
+        NSLayoutConstraint.activate([
+            welcomeView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            welcomeView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            welcomeView.topAnchor.constraint(equalTo: content.topAnchor),
+            welcomeView.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+        ])
 
         chooseButton.target = self
         chooseButton.action = #selector(chooseFolders)
@@ -182,8 +202,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ] {
             localizedButtons.append((button, label))
             button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tr(label))
-            if button !== chooseButton { button.title = "" }
-            button.imagePosition = button === chooseButton ? .imageLeading : .imageOnly
+            button.title = ""
+            button.imagePosition = .imageOnly
             button.bezelStyle = .rounded
             button.isBordered = false
             button.controlSize = .large
@@ -196,19 +216,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreSettings()
         interval.target = self
         interval.action = #selector(intervalChanged)
-        resizeToggle.target = self
-        resizeToggle.action = #selector(resizeModeChanged)
+        resizeMode.target = self
+        resizeMode.action = #selector(resizeModeChanged)
 
-        resizeToggle.font = .systemFont(ofSize: 12)
+        resizeMode.addItems(withTitles: [tr("window_fixed"), tr("window_fit")])
+        resizeMode.selectItem(at: preferences.bool(forKey: "resizeWindowToMedia") ? 1 : 0)
         let settingsController = NSViewController()
-        settingsController.view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 156))
+        settingsController.view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 204))
         let intervalRow = NSStackView(views: [durationTitle, interval])
         intervalRow.spacing = 16
         languagePicker.target = self
         languagePicker.action = #selector(languageChanged)
         let languageRow = NSStackView(views: [languageTitle, languagePicker])
         languageRow.spacing = 16
-        let settingsContent = NSStackView(views: [intervalRow, resizeToggle, languageRow])
+        let resizeRow = NSStackView(views: [resizeTitle, resizeMode])
+        resizeRow.spacing = 16
+        appearancePicker.target = self
+        appearancePicker.action = #selector(appearanceChanged)
+        let appearanceRow = NSStackView(views: [appearanceTitle, appearancePicker])
+        appearanceRow.spacing = 16
+        for picker in [interval, resizeMode, languagePicker, appearancePicker] {
+            picker.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        }
+        let settingsContent = NSStackView(views: [intervalRow, resizeRow, languageRow, appearanceRow])
+        NSLayoutConstraint.activate([
+            resizeTitle.widthAnchor.constraint(equalTo: durationTitle.widthAnchor),
+            languageTitle.widthAnchor.constraint(equalTo: durationTitle.widthAnchor),
+            appearanceTitle.widthAnchor.constraint(equalTo: durationTitle.widthAnchor)
+        ])
         settingsContent.orientation = .vertical
         settingsContent.alignment = .leading
         settingsContent.spacing = 16
@@ -220,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsContent.centerYAnchor.constraint(equalTo: settingsController.view.centerYAnchor)
         ])
         settingsPopover.contentViewController = settingsController
-        settingsPopover.contentSize = NSSize(width: 360, height: 156)
+        settingsPopover.contentSize = NSSize(width: 360, height: 204)
         settingsPopover.behavior = .transient
         let controls = NSStackView(views: [chooseButton, previous, playButton, next, nextFolderButton,
                                            fullScreen, settingsButton])
@@ -250,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for view in [elapsedLabel, progressSlider, durationLabel] { progressRow.addArrangedSubview(view) }
         progressRow.isHidden = true
         let panelContent = NSView()
-        let panel: NSView
+        let effect: NSView
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.style = .regular
@@ -259,7 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if #available(macOS 27.0, *) {
                 glass.effectIsInteractive = true
             }
-            panel = glass
+            effect = glass
         } else {
             let blur = NSVisualEffectView()
             blur.material = .hudWindow
@@ -270,8 +305,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             blur.layer?.masksToBounds = true
             panelContent.autoresizingMask = [.width, .height]
             blur.addSubview(panelContent)
-            panel = blur
+            effect = blur
         }
+        let panel = NSView()
+        effect.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(effect)
+        NSLayoutConstraint.activate([
+            effect.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
+            effect.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
+            effect.topAnchor.constraint(equalTo: panel.topAnchor),
+            effect.bottomAnchor.constraint(equalTo: panel.bottomAnchor)
+        ])
+        playbackPanel = panel
         panel.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(panel)
         for view in [controls, status, progressRow] {
@@ -325,10 +370,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.toolTip = tr(key)
             button.setAccessibilityLabel(tr(key))
         }
-        chooseButton.title = tr("choose_folders")
+        chooseButton.title = ""
+        welcomeView.chooseButton.title = tr("choose_folders")
+        welcomeView.chooseButton.setAccessibilityLabel(tr("choose_folders"))
+        welcomeView.hint.stringValue = tr("welcome_hint")
+        welcomeView.settingsButton.toolTip = tr("settings")
+        welcomeView.settingsButton.setAccessibilityLabel(tr("settings"))
         durationTitle.stringValue = tr("photo_duration")
-        resizeToggle.title = tr("resize")
-        resizeToggle.toolTip = tr("resize_help")
+        resizeTitle.stringValue = tr("window_size")
+        let selectedResizeMode = max(0, resizeMode.indexOfSelectedItem)
+        resizeMode.removeAllItems()
+        resizeMode.addItems(withTitles: [tr("window_fixed"), tr("window_fit")])
+        resizeMode.selectItem(at: selectedResizeMode)
+        resizeMode.toolTip = tr("resize_help")
+        resizeMode.setAccessibilityLabel(tr("window_size"))
         let selectedInterval = max(0, interval.indexOfSelectedItem)
         interval.removeAllItems()
         interval.addItems(withTitles: imageDurations.map { tr("seconds", Int($0)) })
@@ -338,6 +393,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         languagePicker.addItems(withTitles: [tr("system"), "English", "简体中文"])
         languagePicker.selectItem(at: Localizer.choices.firstIndex(of: preferences.string(forKey: "appLanguage") ?? "system") ?? 0)
         languagePicker.toolTip = tr("language_help")
+        appearanceTitle.stringValue = tr("appearance")
+        appearancePicker.removeAllItems()
+        appearancePicker.addItems(withTitles: [tr("system"), tr("appearance_light"), tr("appearance_dark")])
+        appearancePicker.selectItem(at: appearanceChoices.firstIndex(of: preferences.string(forKey: "appAppearance") ?? "system") ?? 0)
+        appearancePicker.setAccessibilityLabel(tr("appearance"))
         progressSlider.setAccessibilityLabel(tr("video_progress"))
         interval.setAccessibilityLabel(tr("photo_duration"))
         languagePicker.setAccessibilityLabel(tr("language"))
@@ -352,7 +412,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyLocalization()
     }
 
+    @objc func appearanceChanged() {
+        guard appearanceChoices.indices.contains(appearancePicker.indexOfSelectedItem) else { return }
+        preferences.set(appearanceChoices[appearancePicker.indexOfSelectedItem], forKey: "appAppearance")
+        applyAppearance()
+    }
+
+    func applyAppearance() {
+        let appearance: NSAppearance?
+        switch preferences.string(forKey: "appAppearance") {
+        case "light": appearance = NSAppearance(named: .aqua)
+        case "dark": appearance = NSAppearance(named: .darkAqua)
+        default: appearance = nil
+        }
+        NSApp.appearance = appearance
+        window?.appearance = appearance
+        settingsPopover.appearance = appearance
+    }
+
     func updateStatus() {
+        let isWelcome = files.isEmpty
+        welcomeView?.isHidden = !isWelcome
+        playbackPanel?.isHidden = isWelcome
+        playbackPanel?.alphaValue = isWelcome ? 0 : 1
+        mediaStage.isHidden = isWelcome
+        if let welcomeView {
+            welcomeView.chooseButton.isEnabled = scanningFolderCount == nil
+            if let count = scanningFolderCount {
+                welcomeView.subtitle.stringValue = tr("scanning", count)
+            } else {
+                welcomeView.subtitle.stringValue = tr(emptyStatusKey == "empty" ? "empty" : "welcome_tagline")
+            }
+        }
         if let count = scanningFolderCount {
             status.stringValue = tr("scanning", count)
             status.toolTip = nil
@@ -678,7 +769,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsPopover.isShown {
             settingsPopover.performClose(nil)
         } else {
-            settingsPopover.show(relativeTo: settingsButton.bounds, of: settingsButton, preferredEdge: .maxY)
+            let anchor = welcomeView.isHidden ? settingsButton : welcomeView.settingsButton
+            settingsPopover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: welcomeView.isHidden ? .maxY : .minY)
         }
     }
 
@@ -692,18 +784,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             preferences.set(true, forKey: "legacySettingsMigrated")
         }
+        applyAppearance()
         let seconds = preferences.double(forKey: "imageDisplayDuration")
         interval.selectItem(at: imageDurations.firstIndex(of: seconds) ?? 2)
-        resizeToggle.state = preferences.bool(forKey: "resizeWindowToMedia") ? .on : .off
+        resizeMode.selectItem(at: preferences.bool(forKey: "resizeWindowToMedia") ? 1 : 0)
     }
 
     @objc func resizeModeChanged() {
-        preferences.set(resizeToggle.state == .on, forKey: "resizeWindowToMedia")
+        preferences.set(resizeMode.indexOfSelectedItem == 1, forKey: "resizeWindowToMedia")
         adjustWindowForImage()
     }
 
     func adjustWindowForImage() {
-        guard resizeToggle.state == .on, !window.styleMask.contains(.fullScreen),
+        guard resizeMode.indexOfSelectedItem == 1, !window.styleMask.contains(.fullScreen),
               let mediaSize = currentIsVideo ? player.currentItem?.presentationSize : imageView.image?.size,
               mediaSize.width > 0, mediaSize.height > 0,
               let screen = window.screen ?? NSScreen.main else { return }
@@ -785,12 +878,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
-#if LOCALIZATION_TEST || LAYOUT_TEST || MEDIA_TEST || DEMO_EXPORT
+#if WELCOME_PREVIEW || LOCALIZATION_TEST || LAYOUT_TEST || MEDIA_TEST || DEMO_EXPORT
 // Standalone regression tools read the same resources as the built app.
 if let resources = Bundle(path: "build/Reelflow.app") { delegate.localizer = Localizer(bundle: resources) }
 #endif
 app.setActivationPolicy(.regular)
-#if LOCALIZATION_TEST
+#if WELCOME_PREVIEW
+exportWelcome(delegate)
+#elseif LOCALIZATION_TEST
 runLocalizationRegression(delegate)
 #elseif DEMO_EXPORT
 exportDemo(delegate)

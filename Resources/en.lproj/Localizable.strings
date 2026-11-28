@@ -7,8 +7,6 @@
 "settings" = "Settings";
 "photo_duration" = "Photo display duration";
 "seconds" = "%ld s";
-"resize" = "Resize window to fit media";
-"resize_help" = "Keep the window size when off. When on, fit the media within the screen. Full-screen size is unchanged.";
 "video_progress" = "Video progress";
 "quit" = "Quit Reelflow";
 "file" = "File";
@@ -25,3 +23,12 @@
 "language" = "Language";
 "system" = "Follow System";
 "language_help" = "App text changes immediately. System dialogs use the language chosen by macOS.";
+"welcome_tagline" = "Your photos and videos, in flow.";
+"welcome_hint" = "Select multiple folders · Subfolders included";
+"window_size" = "Window size";
+"window_fixed" = "Keep fixed";
+"window_fit" = "Fit to media";
+"resize_help" = "Keep a fixed window size or resize to fit the current media within the screen. Full-screen size is unchanged.";
+"appearance" = "Appearance";
+"appearance_light" = "Light";
+"appearance_dark" = "Dark";

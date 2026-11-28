@@ -2,18 +2,29 @@
 
 A lightweight native macOS app for photo and video slideshows. Built with Swift, AppKit, and AVPlayer, with no third-party dependencies.
 
-![Reelflow app preview](docs/demo.png)
+| Light | Dark |
+| --- | --- |
+| ![Reelflow welcome screen in light mode](docs/welcome-light.png) | ![Reelflow welcome screen in dark mode](docs/welcome-dark.png) |
 
-*App preview with original procedural demo artwork.*
+<details>
+<summary>Playback preview</summary>
+
+![Reelflow playback with compact controls](docs/demo.png)
+
+*Original procedural demo artwork.*
+
+</details>
 
 ## Features
 
+- A welcoming start screen with quick folder selection.
 - Select multiple folders and include media from subfolders.
 - Play photos and videos together with smooth crossfade transitions.
 - Skip individual items or jump to the next selected folder.
 - Seek through videos with a draggable progress bar.
 - Adjust photo display duration and optionally resize the window to fit media.
 - Remember settings between launches.
+- Light, dark, or system appearance, switchable in Settings.
 - English and Simplified Chinese; follow the system language or switch instantly in Settings.
 - Full-screen playback and keyboard shortcuts.
 - Native Liquid Glass controls on macOS 26+, with a blur fallback on older systems.
