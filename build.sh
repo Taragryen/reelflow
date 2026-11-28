@@ -20,6 +20,7 @@ else
     xcrun lipo -create "${binaries[@]}" -output "$APP/Contents/MacOS/Reelflow"
 fi
 cp Info.plist "$APP/Contents/Info.plist"
+cp -R Resources/*.lproj "$APP/Contents/Resources/"
 cp Assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --sign - "$APP"
 echo "Built: $PWD/$APP"

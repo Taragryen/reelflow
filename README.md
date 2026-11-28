@@ -14,11 +14,12 @@ A lightweight native macOS app for photo and video slideshows. Built with Swift,
 - Seek through videos with a draggable progress bar.
 - Adjust photo display duration and optionally resize the window to fit media.
 - Remember settings between launches.
+- English and Simplified Chinese; follow the system language or switch instantly in Settings.
 - Full-screen playback and keyboard shortcuts.
 - Native Liquid Glass controls on macOS 26+, with a blur fallback on older systems.
 - Preload the next item while keeping the cache bounded.
 
-Video format support depends on macOS. Animated images display their first frame. The interface is currently in Simplified Chinese.
+Video format support depends on macOS. Animated images display their first frame.
 
 ## Download
 
@@ -27,6 +28,10 @@ Download the ZIP from [GitHub Releases](https://github.com/Taragryen/reelflow/re
 The universal build targets Apple Silicon and Intel Macs running macOS 13 or later. Tested on Apple Silicon with macOS 27; Intel and older macOS versions have not been runtime-tested.
 
 **Unsigned developer release:** the app is ad-hoc signed, not signed with a Developer ID or notarized by Apple. macOS may block its first launch. If you trust this download, try opening it, then go to **System Settings → Privacy & Security → Open Anyway**, if available. See [Apple’s instructions](https://support.apple.com/en-us/102445). Do not disable Gatekeeper globally. Managed Macs may prohibit opening it.
+
+## Language
+
+Open the gear button → **Language** to choose **Follow System**, **English**, or **简体中文**. App text updates immediately without interrupting playback, and the choice is saved. Native system dialogs retain the language selected by macOS.
 
 ## Build and run
 

@@ -4,6 +4,7 @@ import AppKit
 func exportDemo(_ delegate: AppDelegate) {
     let suite = "reelflow.demo." + UUID().uuidString
     delegate.preferences = UserDefaults(suiteName: suite)!
+    delegate.preferences.set("en", forKey: "appLanguage")
     defer { delegate.preferences.removePersistentDomain(forName: suite) }
     let artwork = NSImage(size: NSSize(width: 1600, height: 1000), flipped: false) { rect in
         NSGradient(colors: [NSColor(calibratedRed: 0.95, green: 0.65, blue: 0.48, alpha: 1),

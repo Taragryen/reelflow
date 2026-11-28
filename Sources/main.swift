@@ -107,15 +107,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var currentIsVideo = false
     var mediaFailed = false
     var videoEnded = false
-    let status = NSTextField(labelWithString: "选择多个文件夹，开始图片 / 视频轮播")
+    var localizer = Localizer()
+    var localizedButtons: [(NSButton, String)] = []
+    let durationTitle = NSTextField(labelWithString: "")
+    let languageTitle = NSTextField(labelWithString: "")
+    let languagePicker = NSPopUpButton()
+    var emptyStatusKey = "welcome"
+    var scanningFolderCount: Int?
+    let status = NSTextField(labelWithString: "")
     let playButton = NSButton(title: "", target: nil, action: nil)
-    let chooseButton = NSButton(title: "选择文件夹…", target: nil, action: nil)
+    let chooseButton = NSButton(title: "", target: nil, action: nil)
     let nextFolderButton = NSButton(title: "", target: nil, action: nil)
     var folderStarts: [(url: URL, index: Int)] = []
     var preferences = UserDefaults.standard
     let imageDurations: [Double] = [1, 2, 3, 5, 10, 30]
     let interval = NSPopUpButton()
-    let resizeToggle = NSButton(checkboxWithTitle: "窗口随媒体调整", target: nil, action: nil)
+    let resizeToggle = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     var files: [URL] = []
     var index = 0
     var playing = false
@@ -132,7 +139,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let icon = NSImage(contentsOf: iconURL) {
             NSApp.applicationIconImage = icon
         }
-        buildMenu()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 720),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
@@ -162,19 +168,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsButton.action = #selector(showSettings)
         playButton.target = self
         playButton.action = #selector(togglePlay)
-        let previous = NSButton(title: "← 上一项", target: self, action: #selector(previousImage))
-        let next = NSButton(title: "下一项 →", target: self, action: #selector(nextImage))
-        let fullScreen = NSButton(title: "全屏", target: self, action: #selector(toggleFullScreen))
+        let previous = NSButton(title: "", target: self, action: #selector(previousImage))
+        let next = NSButton(title: "", target: self, action: #selector(nextImage))
+        let fullScreen = NSButton(title: "", target: self, action: #selector(toggleFullScreen))
         for (button, symbol, label) in [
-            (chooseButton, "folder.badge.plus", "选择文件夹…"),
-            (previous, "backward.end.fill", "上一项（←）"),
-            (playButton, "pause.fill", "播放 / 暂停（空格）"),
-            (next, "forward.end.fill", "下一项（→）"),
-            (nextFolderButton, "folder.fill", "下一个文件夹"),
-            (fullScreen, "arrow.up.left.and.arrow.down.right", "全屏（F）"),
-            (settingsButton, "gearshape", "设置")
+            (chooseButton, "folder.badge.plus", "choose_folders"),
+            (previous, "backward.end.fill", "previous"),
+            (playButton, "pause.fill", "play_shortcut"),
+            (next, "forward.end.fill", "next"),
+            (nextFolderButton, "folder.fill", "next_folder"),
+            (fullScreen, "arrow.up.left.and.arrow.down.right", "fullscreen"),
+            (settingsButton, "gearshape", "settings")
         ] {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            localizedButtons.append((button, label))
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tr(label))
             if button !== chooseButton { button.title = "" }
             button.imagePosition = button === chooseButton ? .imageLeading : .imageOnly
             button.bezelStyle = .rounded
@@ -185,19 +192,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
             button.heightAnchor.constraint(equalToConstant: 32).isActive = true
         }
-        interval.addItems(withTitles: ["1 秒", "2 秒", "3 秒", "5 秒", "10 秒", "30 秒"])
+        interval.addItems(withTitles: imageDurations.map { tr("seconds", Int($0)) })
         restoreSettings()
         interval.target = self
         interval.action = #selector(intervalChanged)
         resizeToggle.target = self
         resizeToggle.action = #selector(resizeModeChanged)
-        resizeToggle.toolTip = "关闭时保持窗口大小；开启时按图片或视频比例调整，限制在屏幕内。全屏时不调整。"
+
         resizeToggle.font = .systemFont(ofSize: 12)
         let settingsController = NSViewController()
-        settingsController.view = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 112))
-        let intervalRow = NSStackView(views: [NSTextField(labelWithString: "每张图片显示时长"), interval])
+        settingsController.view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 156))
+        let intervalRow = NSStackView(views: [durationTitle, interval])
         intervalRow.spacing = 16
-        let settingsContent = NSStackView(views: [intervalRow, resizeToggle])
+        languagePicker.target = self
+        languagePicker.action = #selector(languageChanged)
+        let languageRow = NSStackView(views: [languageTitle, languagePicker])
+        languageRow.spacing = 16
+        let settingsContent = NSStackView(views: [intervalRow, resizeToggle, languageRow])
         settingsContent.orientation = .vertical
         settingsContent.alignment = .leading
         settingsContent.spacing = 16
@@ -209,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsContent.centerYAnchor.constraint(equalTo: settingsController.view.centerYAnchor)
         ])
         settingsPopover.contentViewController = settingsController
-        settingsPopover.contentSize = NSSize(width: 260, height: 112)
+        settingsPopover.contentSize = NSSize(width: 360, height: 156)
         settingsPopover.behavior = .transient
         let controls = NSStackView(views: [chooseButton, previous, playButton, next, nextFolderButton,
                                            fullScreen, settingsButton])
@@ -225,7 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         progressSlider.isContinuous = true
         progressSlider.minValue = 0
         progressSlider.maxValue = 1
-        progressSlider.setAccessibilityLabel("视频进度")
+        progressSlider.setAccessibilityLabel(tr("video_progress"))
         progressSlider.beginTracking = { [weak self] in self?.beginScrubbing() }
         progressSlider.endTracking = { [weak self] in self?.endScrubbing() }
         progressRow.spacing = 8
@@ -286,7 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             status.bottomAnchor.constraint(equalTo: panelContent.bottomAnchor, constant: -12)
         ])
         playButton.isEnabled = false
-        updatePlayIcon()
+        applyLocalization()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.window.isKeyWindow, NSApp.modalWindow == nil,
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return event }
@@ -305,17 +316,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func tr(_ key: String, _ arguments: CVarArg...) -> String {
+        localizer.text(key, selection: preferences.string(forKey: "appLanguage"), arguments: arguments)
+    }
+
+    func applyLocalization() {
+        for (button, key) in localizedButtons {
+            button.toolTip = tr(key)
+            button.setAccessibilityLabel(tr(key))
+        }
+        chooseButton.title = tr("choose_folders")
+        durationTitle.stringValue = tr("photo_duration")
+        resizeToggle.title = tr("resize")
+        resizeToggle.toolTip = tr("resize_help")
+        let selectedInterval = max(0, interval.indexOfSelectedItem)
+        interval.removeAllItems()
+        interval.addItems(withTitles: imageDurations.map { tr("seconds", Int($0)) })
+        interval.selectItem(at: selectedInterval)
+        languageTitle.stringValue = tr("language")
+        languagePicker.removeAllItems()
+        languagePicker.addItems(withTitles: [tr("system"), "English", "简体中文"])
+        languagePicker.selectItem(at: Localizer.choices.firstIndex(of: preferences.string(forKey: "appLanguage") ?? "system") ?? 0)
+        languagePicker.toolTip = tr("language_help")
+        progressSlider.setAccessibilityLabel(tr("video_progress"))
+        interval.setAccessibilityLabel(tr("photo_duration"))
+        languagePicker.setAccessibilityLabel(tr("language"))
+        buildMenu()
+        updatePlayIcon()
+        updateStatus()
+    }
+
+    @objc func languageChanged() {
+        guard Localizer.choices.indices.contains(languagePicker.indexOfSelectedItem) else { return }
+        preferences.set(Localizer.choices[languagePicker.indexOfSelectedItem], forKey: "appLanguage")
+        applyLocalization()
+    }
+
+    func updateStatus() {
+        if let count = scanningFolderCount {
+            status.stringValue = tr("scanning", count)
+            status.toolTip = nil
+        } else if files.indices.contains(index) {
+            let url = files[index]
+            status.stringValue = "\(index + 1) / \(files.count) · \(url.lastPathComponent)"
+            if let folder = folderStarts.last(where: { $0.index <= index }) {
+                status.stringValue += " · " + folder.url.lastPathComponent
+            }
+            if mediaFailed { status.stringValue += " · " + tr(currentIsVideo ? "video_error" : "image_error") }
+            status.toolTip = url.path
+        } else {
+            status.stringValue = tr(emptyStatusKey)
+            status.toolTip = nil
+        }
+    }
+
     func buildMenu() {
         let menu = NSMenu()
         let appItem = NSMenuItem()
         menu.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "退出Reelflow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: tr("quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         let fileItem = NSMenuItem()
         menu.addItem(fileItem)
-        let fileMenu = NSMenu(title: "文件")
-        let open = fileMenu.addItem(withTitle: "选择文件夹…", action: #selector(chooseFolders), keyEquivalent: "o")
+        let fileMenu = NSMenu(title: tr("file"))
+        let open = fileMenu.addItem(withTitle: tr("choose_folders"), action: #selector(chooseFolders), keyEquivalent: "o")
         open.target = self
         fileItem.submenu = fileMenu
         NSApp.mainMenu = menu
@@ -330,8 +395,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         picker.canChooseDirectories = true
         picker.canChooseFiles = false
         picker.allowsMultipleSelection = true
-        picker.prompt = "开始轮播"
-        picker.message = "按住 Command 多选文件夹；自动包含子文件夹中的图片和视频。"
+        picker.prompt = tr("start")
+        picker.message = tr("picker_help")
         guard picker.runModal() == .OK else {
             playing = wasPlaying
             if playing, currentIsVideo, !mediaFailed, !mediaLoading {
@@ -357,18 +422,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         imageView.image = nil
         playButton.isEnabled = false
         updatePlayIcon()
-        status.stringValue = "正在扫描 \(folders.count) 个文件夹…"
+        scanningFolderCount = folders.count
+        updateStatus()
         worker.async {
             let groups = collectMediaFolders(folders)
             DispatchQueue.main.async {
                 guard self.generation == request else { return }
+                self.scanningFolderCount = nil
+                self.emptyStatusKey = "empty"
                 self.setMediaFolders(groups)
                 self.index = 0
                 self.playing = !self.files.isEmpty
                 self.playButton.isEnabled = !self.files.isEmpty
                 self.updatePlayIcon()
                 if self.files.isEmpty {
-                    self.status.stringValue = "未找到图片或视频，请选择其他文件夹。"
+                    self.updateStatus()
                 } else { self.showImage() }
             }
         }
@@ -453,11 +521,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         imageView.image = nil
         imageView.isHidden = currentIsVideo
         videoView.isHidden = !currentIsVideo
-        status.stringValue = "\(index + 1) / \(files.count) · \(url.lastPathComponent)"
-        if let folder = folderStarts.last(where: { $0.index <= index }) {
-            status.stringValue += " · " + folder.url.lastPathComponent
-        }
-        status.toolTip = url.path
+        updateStatus()
         if currentIsVideo {
             showVideo(url, request: request)
             return
@@ -466,7 +530,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, self.generation == request else { return }
             self.imageView.image = image
             self.adjustWindowForImage()
-            if image == nil { self.mediaFailed = true; self.status.stringValue += " · 无法解码此图片" }
+            if image == nil { self.mediaFailed = true; self.updateStatus() }
             self.revealMedia(request: request)
         }
     }
@@ -553,7 +617,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !mediaFailed else { return }
         mediaFailed = true
         player.pause()
-        status.stringValue += " · 无法播放此视频（格式不支持或文件损坏）"
+        updateStatus()
         if mediaLoading { revealMedia(request: generation) } else { scheduleTimer() }
     }
 
@@ -680,10 +744,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         playButton.title = ""
         playButton.alternateTitle = ""
         playButton.image = NSImage(systemSymbolName: playing ? "pause.fill" : "play.fill",
-                                   accessibilityDescription: playing ? "暂停" : "播放")
+                                   accessibilityDescription: tr(playing ? "pause" : "play"))
         playButton.imagePosition = .imageOnly
-        playButton.toolTip = playing ? "暂停（空格）" : "播放（空格）"
-        playButton.setAccessibilityLabel(playing ? "暂停" : "播放")
+        playButton.toolTip = tr(playing ? "pause_shortcut" : "play_shortcut")
+        playButton.setAccessibilityLabel(tr(playing ? "pause" : "play"))
     }
     func setMediaFolders(_ groups: [MediaFolder]) {
         files = []
@@ -721,8 +785,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
+#if LOCALIZATION_TEST || LAYOUT_TEST || MEDIA_TEST || DEMO_EXPORT
+// Standalone regression tools read the same resources as the built app.
+if let resources = Bundle(path: "build/Reelflow.app") { delegate.localizer = Localizer(bundle: resources) }
+#endif
 app.setActivationPolicy(.regular)
-#if DEMO_EXPORT
+#if LOCALIZATION_TEST
+runLocalizationRegression(delegate)
+#elseif DEMO_EXPORT
 exportDemo(delegate)
 #elseif LAYOUT_TEST
 runLayoutRegression(delegate)

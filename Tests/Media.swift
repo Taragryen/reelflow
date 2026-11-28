@@ -56,6 +56,9 @@ func runMediaRegression(_ delegate: AppDelegate) throws {
     try Data("ignored".utf8).write(to: folder.appendingPathComponent("notes.txt"))
     try check(collectMedia([folder, folder]) == [imageURL, videoURL, invalidURL], "mixed scan sorted, deduplicated, excludes text")
 
+    let suite = "reelflow.media-test." + UUID().uuidString
+    delegate.preferences = UserDefaults(suiteName: suite)!
+    defer { delegate.preferences.removePersistentDomain(forName: suite) }
     delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
     delegate.files = [imageURL, videoURL]
     delegate.index = 0
@@ -70,6 +73,15 @@ func runMediaRegression(_ delegate: AppDelegate) throws {
     let pausedTime = delegate.player.currentTime().seconds
     RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
     try check(delegate.player.rate == 0 && abs(delegate.player.currentTime().seconds - pausedTime) < 0.1, "pause freezes video")
+    let playingItem = delegate.player.currentItem
+    let request = delegate.generation
+    for languageIndex in [1, 2, 0] {
+        delegate.languagePicker.selectItem(at: languageIndex)
+        delegate.languageChanged()
+        try check(delegate.player.currentItem === playingItem && delegate.generation == request &&
+                  delegate.player.rate == 0 && abs(delegate.player.currentTime().seconds - pausedTime) < 0.1,
+                  "language switch preserves video position and paused state")
+    }
     delegate.togglePlay()
     try check(wait(5, until: { delegate.index == 0 && !delegate.currentIsVideo }), "video end automatically advances to image")
     delegate.playing = false
