@@ -2,6 +2,10 @@
 
 A lightweight native macOS app for photo and video slideshows. Built with Swift, AppKit, and AVPlayer, with no third-party dependencies.
 
+![Reelflow app preview](docs/demo.png)
+
+*App preview with original procedural demo artwork.*
+
 ## Features
 
 - Select multiple folders and include media from subfolders.
@@ -16,6 +20,14 @@ A lightweight native macOS app for photo and video slideshows. Built with Swift,
 
 Video format support depends on macOS. Animated images display their first frame. The interface is currently in Simplified Chinese.
 
+## Download
+
+Download the ZIP from [GitHub Releases](https://github.com/Taragryen/reelflow/releases/latest), unzip it, and drag **Reelflow.app** to **Applications**. Free and open source; no account or payment required.
+
+The universal build targets Apple Silicon and Intel Macs running macOS 13 or later. Tested on Apple Silicon with macOS 27; Intel and older macOS versions have not been runtime-tested.
+
+**Unsigned developer release:** the app is ad-hoc signed, not signed with a Developer ID or notarized by Apple. macOS may block its first launch. If you trust this download, try opening it, then go to **System Settings → Privacy & Security → Open Anyway**, if available. See [Apple’s instructions](https://support.apple.com/en-us/102445). Do not disable Gatekeeper globally. Managed Macs may prohibit opening it.
+
 ## Build and run
 
 Requires macOS 13 or later to run, and Apple's command-line tools with the macOS 27 SDK to build.
@@ -25,7 +37,7 @@ bash build.sh
 open build/Reelflow.app
 ```
 
-The build uses your Mac's architecture and ad-hoc signing. It is not notarized.
+The default build uses your Mac's architecture. Use `bash build.sh universal` for both architectures, or `bash release.sh` to build a ZIP and SHA-256 checksum. Builds use ad-hoc signing and are not notarized.
 
 ## Shortcuts
 

@@ -722,7 +722,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.setActivationPolicy(.regular)
-#if LAYOUT_TEST
+#if DEMO_EXPORT
+exportDemo(delegate)
+#elseif LAYOUT_TEST
 runLayoutRegression(delegate)
 #elseif LOADER_TEST
 do { try runLoaderRegression() }
