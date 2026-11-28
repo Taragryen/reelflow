@@ -1,0 +1,3 @@
+Generated with the built-in image_gen tool.
+
+Create a polished macOS app icon for a minimal photo and video slideshow app called 映览. No text or letters. Square 1024x1024 asset with transparent outer margins. Large rounded square/squircle app tile centered, occupying 84% of canvas. Rich deep blue to indigo gradient tile, elegant liquid glass depth and subtle cyan edge highlights. Center a simple luminous frosted-glass landscape photo card (small circular sun and two minimal mountain silhouettes), with an integrated clear white play triangle in the foreground. Bold clean silhouette, readable at 32px, restrained premium native macOS look. Front view, no perspective tilt, no mockup, no grid, no extra objects, no watermark. Real alpha transparency outside rounded tile.
