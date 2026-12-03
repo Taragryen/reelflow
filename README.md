@@ -11,6 +11,8 @@ A lightweight native macOS app for playing photos and videos from multiple folde
 - Skip individual items or jump to the next folder.
 - Seek through videos and adjust photo display duration.
 - Full-screen playback and saved preferences.
+- Optional looping: stop at the last item or repeat the playlist.
+- Close the slideshow to return to the home screen.
 
 ## Download
 

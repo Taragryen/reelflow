@@ -5,6 +5,8 @@
 "next_folder" = "下一个文件夹";
 "fullscreen" = "全屏（F）";
 "settings" = "设置";
+"loop_playback" = "循环播放";
+"loop_help" = "播完最后一项后从头循环；关闭后播放到末尾停止。";
 "photo_duration" = "每张图片显示时长";
 "seconds" = "%ld 秒";
 "video_progress" = "视频进度";

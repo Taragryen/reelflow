@@ -5,6 +5,8 @@
 "next_folder" = "Next folder";
 "fullscreen" = "Full screen (F)";
 "settings" = "Settings";
+"loop_playback" = "Loop Playback";
+"loop_help" = "Repeat the playlist after the last item. When off, playback stops at the end.";
 "photo_duration" = "Photo display duration";
 "seconds" = "%ld s";
 "video_progress" = "Video progress";

@@ -60,6 +60,7 @@ func runMediaRegression(_ delegate: AppDelegate) throws {
     delegate.preferences = UserDefaults(suiteName: suite)!
     defer { delegate.preferences.removePersistentDomain(forName: suite) }
     delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+    try check(delegate.loopEnabled && delegate.loopButton.state == .on, "loop defaults to enabled")
     delegate.files = [imageURL, videoURL]
     delegate.index = 0
     delegate.playing = true
@@ -204,7 +205,51 @@ func runMediaRegression(_ delegate: AppDelegate) throws {
     delegate.nextFolder()
     try check(!delegate.nextFolderButton.isEnabled && delegate.index == 0,
               "single folder disables folder skip")
-    delegate.stopVideo()
-    delegate.mediaLoader.cancelAll()
+    delegate.loopButton.state = .off
+    delegate.loopChanged()
+    delegate.restoreSettings()
+    try check(!delegate.loopEnabled && delegate.loopButton.state == .off &&
+              delegate.preferences.object(forKey: "loopPlayback") as? Bool == false,
+              "loop setting persists and restores")
+    delegate.files = [imageURL, videoURL]
+    delegate.index = 0
+    delegate.playing = true
+    delegate.showImage()
+    try check(wait(8, until: { delegate.playbackEnded }), "non-looping mixed playlist finishes")
+    try check(delegate.index == 1 && !delegate.playing && delegate.player.rate == 0,
+              "non-looping video stops on last item")
+    delegate.togglePlay()
+    try check(delegate.index == 0 && delegate.playing && !delegate.playbackEnded,
+              "play after completion restarts playlist")
+    delegate.files = [imageURL]
+    delegate.showImage()
+    try check(wait(5, until: { delegate.playbackEnded }) && !delegate.playing && delegate.timer == nil,
+              "single photo completes with loop disabled")
+    delegate.loopButton.state = .on
+    delegate.loopChanged()
+    delegate.playing = true
+    delegate.showImage()
+    delegate.window.performClose(nil)
+    try check(delegate.window.isVisible && !delegate.welcomeView.isHidden && delegate.playbackPanel.isHidden,
+              "close during loading keeps window open and returns home")
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.6))
+    try check(delegate.files.isEmpty && !delegate.playing && !delegate.mediaLoading &&
+              delegate.timer == nil && delegate.player.currentItem == nil && delegate.outgoingMediaView == nil,
+              "return home stops playback and ignores pending media callbacks")
+    delegate.files = [videoURL]
+    delegate.playing = true
+    delegate.showImage()
+    try check(wait(5, until: { !delegate.mediaLoading }), "playback can restart after returning home")
+    let previousPlayer = delegate.player
+    delegate.window.performClose(nil)
+    try check(previousPlayer.rate == 0 && previousPlayer.currentItem == nil && !delegate.welcomeView.isHidden,
+              "close during video playback stops video and returns home")
+    delegate.scanningFolderCount = 2
+    delegate.updateStatus()
+    let scanGeneration = delegate.generation
+    delegate.window.performClose(nil)
+    try check(delegate.scanningFolderCount == nil && delegate.generation > scanGeneration &&
+              delegate.welcomeView.chooseButton.isEnabled, "close during scan cancels request and restores home")
+    try check(delegate.windowShouldClose(delegate.window), "close on home retains normal window close behavior")
     delegate.window.orderOut(nil)
 }

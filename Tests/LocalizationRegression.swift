@@ -45,7 +45,8 @@ func runLocalizationRegression(_ delegate: AppDelegate) {
         delegate.showSettings()
         settle()
         let settings = delegate.settingsPopover.contentViewController!.view
-        for control in [delegate.durationTitle, delegate.interval, delegate.resizeMode, delegate.languageTitle, delegate.languagePicker, delegate.appearanceTitle, delegate.appearancePicker] {
+        check(delegate.loopButton.title == delegate.tr("loop_playback"), "loop control follows language")
+        for control in [delegate.durationTitle, delegate.interval, delegate.loopButton, delegate.resizeMode, delegate.languageTitle, delegate.languagePicker, delegate.appearanceTitle, delegate.appearancePicker] {
             check(settings.bounds.contains(control.convert(control.bounds, to: settings)), "settings control fits localized popover")
         }
         delegate.settingsPopover.performClose(nil)

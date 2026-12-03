@@ -77,7 +77,7 @@ final class VideoProgressSlider: NSSlider {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!
     var imageView = ReelflowImageView()
     var videoView = ReelflowVideoView()
@@ -109,6 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var currentIsVideo = false
     var mediaFailed = false
     var videoEnded = false
+    var playbackEnded = false
+    let loopButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    var loopEnabled: Bool { preferences.object(forKey: "loopPlayback") as? Bool ?? true }
     var localizer = Localizer()
     var localizedButtons: [(NSButton, String)] = []
     let durationTitle = NSTextField(labelWithString: "")
@@ -149,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = "Reelflow"
+        window.delegate = self
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.minSize = NSSize(width: 720, height: 400)
@@ -222,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resizeMode.addItems(withTitles: [tr("window_fixed"), tr("window_fit")])
         resizeMode.selectItem(at: preferences.bool(forKey: "resizeWindowToMedia") ? 1 : 0)
         let settingsController = NSViewController()
-        settingsController.view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 204))
+        settingsController.view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 244))
         let intervalRow = NSStackView(views: [durationTitle, interval])
         intervalRow.spacing = 16
         languagePicker.target = self
@@ -238,7 +242,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for picker in [interval, resizeMode, languagePicker, appearancePicker] {
             picker.widthAnchor.constraint(equalToConstant: 150).isActive = true
         }
-        let settingsContent = NSStackView(views: [intervalRow, resizeRow, languageRow, appearanceRow])
+        loopButton.target = self
+        loopButton.action = #selector(loopChanged)
+        let settingsContent = NSStackView(views: [intervalRow, loopButton, resizeRow, languageRow, appearanceRow])
         NSLayoutConstraint.activate([
             resizeTitle.widthAnchor.constraint(equalTo: durationTitle.widthAnchor),
             languageTitle.widthAnchor.constraint(equalTo: durationTitle.widthAnchor),
@@ -255,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsContent.centerYAnchor.constraint(equalTo: settingsController.view.centerYAnchor)
         ])
         settingsPopover.contentViewController = settingsController
-        settingsPopover.contentSize = NSSize(width: 360, height: 204)
+        settingsPopover.contentSize = NSSize(width: 360, height: 244)
         settingsPopover.behavior = .transient
         let controls = NSStackView(views: [chooseButton, previous, playButton, next, nextFolderButton,
                                            fullScreen, settingsButton])
@@ -377,6 +383,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         welcomeView.settingsButton.toolTip = tr("settings")
         welcomeView.settingsButton.setAccessibilityLabel(tr("settings"))
         durationTitle.stringValue = tr("photo_duration")
+        loopButton.title = tr("loop_playback")
+        loopButton.toolTip = tr("loop_help")
+        loopButton.setAccessibilityLabel(tr("loop_playback"))
         resizeTitle.stringValue = tr("window_size")
         let selectedResizeMode = max(0, resizeMode.indexOfSelectedItem)
         resizeMode.removeAllItems()
@@ -491,7 +500,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard picker.runModal() == .OK else {
             playing = wasPlaying
             if playing, currentIsVideo, !mediaFailed, !mediaLoading {
-                if videoEnded { nextImage() } else { player.play() }
+                if videoEnded { advancePlayback() } else { player.play() }
             }
             scheduleTimer()
             return
@@ -601,6 +610,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func showImage() {
         timer?.invalidate()
         guard !files.isEmpty else { return }
+        playbackEnded = false
         generation += 1
         let request = generation
         let url = files[index]
@@ -694,7 +704,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             guard let self, self.generation == request else { return }
             self.videoEnded = true
-            if self.playing, !self.scrubbing, !self.seekPending { self.nextImage() }
+            if self.playing, !self.scrubbing, !self.seekPending { self.advancePlayback() }
         })
         videoNotifications.append(NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main
@@ -752,6 +762,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let sequence = seekSequence
         seekPending = true
         videoEnded = false
+        playbackEnded = false
         player.pause()
         elapsedLabel.stringValue = timeText(target)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
@@ -785,6 +796,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.set(true, forKey: "legacySettingsMigrated")
         }
         applyAppearance()
+        loopButton.state = loopEnabled ? .on : .off
         let seconds = preferences.double(forKey: "imageDisplayDuration")
         interval.selectItem(at: imageDurations.firstIndex(of: seconds) ?? 2)
         resizeMode.selectItem(at: preferences.bool(forKey: "resizeWindowToMedia") ? 1 : 0)
@@ -815,15 +827,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func scheduleTimer() {
         timer?.invalidate()
-        guard playing, !mediaLoading, files.count > 1, !currentIsVideo || mediaFailed else { return }
+        guard playing, !mediaLoading, !files.isEmpty, (files.count > 1 || !loopEnabled), !currentIsVideo || mediaFailed else { return }
         let seconds = imageDurations[interval.indexOfSelectedItem]
         timer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            self?.nextImage()
+            self?.advancePlayback()
+        }
+    }
+
+    @objc func loopChanged() {
+        preferences.set(loopButton.state == .on, forKey: "loopPlayback")
+        scheduleTimer()
+    }
+
+    func advancePlayback() {
+        guard !files.isEmpty else { return }
+        if index == files.count - 1, !loopEnabled {
+            playing = false
+            playbackEnded = true
+            player.pause()
+            timer?.invalidate()
+            timer = nil
+            updatePlayIcon()
+        } else {
+            nextImage()
         }
     }
 
     @objc func togglePlay() {
         guard !files.isEmpty else { return }
+        if playbackEnded {
+            index = 0
+            playing = true
+            showImage()
+            updatePlayIcon()
+            return
+        }
         playing.toggle()
         if currentIsVideo, !mediaFailed, !mediaLoading, !scrubbing, !seekPending {
             if playing {
@@ -873,6 +911,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scheduleTimer()
     }
     @objc func toggleFullScreen() { window.toggleFullScreen(nil) }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === window, !files.isEmpty || scanningFolderCount != nil else { return true }
+        returnToWelcome()
+        return false
+    }
+
+    func returnToWelcome() {
+        // Invalidate pending scans, decodes, and transitions before clearing playback.
+        generation += 1
+        playing = false
+        timer?.invalidate()
+        timer = nil
+        mediaLoader.cancelAll()
+        stopVideo()
+        settingsPopover.performClose(nil)
+        outgoingMediaView?.removeFromSuperview()
+        outgoingMediaView = nil
+        activeMediaView.removeFromSuperview()
+        createMediaView()
+        mediaLoading = false
+        transitionStarted = false
+        currentIsVideo = false
+        playbackEnded = false
+        mediaFailed = false
+        files = []
+        folderStarts = []
+        index = 0
+        scanningFolderCount = nil
+        emptyStatusKey = "welcome"
+        playButton.isEnabled = false
+        nextFolderButton.isEnabled = false
+        updatePlayIcon()
+        updateStatus()
+        if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
