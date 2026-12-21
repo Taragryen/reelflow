@@ -7,7 +7,7 @@ mkdir -p build/releases
 work=$(mktemp -d "$PWD/build/dmg.XXXXXX")
 mounted=false
 cleanup() {
-    if [ "$mounted" = true ]; then hdiutil detach "$work/mount" >/dev/null || true; fi
+    if [ "$mounted" = true ]; then hdiutil detach "$work/mount" >/dev/null || return 1; fi
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -36,16 +36,41 @@ on run argv
             set position of item "Reelflow.app" to {170, 190}
             set position of item "Applications" to {490, 190}
             update without registering applications
-            delay 1
             close container window
         end tell
     end tell
 end run
 APPLESCRIPT
+# Finder saves the window layout asynchronously, even after the window closes.
+has_layout() {
+    local store="$work/mount/.DS_Store"
+    [ -s "$work/mount/.background/installer.png" ] &&
+        [ -s "$store" ] &&
+        LC_ALL=C grep -aFq 'installer.png' "$store" &&
+        LC_ALL=C grep -aFq 'Iloc' "$store"
+}
+for ((attempt=0; attempt<60; attempt++)); do
+    if has_layout; then break; fi
+    sleep 0.5
+done
+if ! has_layout; then
+    echo "Finder did not save the DMG background and icon layout within 30 seconds" >&2
+    exit 1
+fi
 sync
 hdiutil detach -quiet "$work/mount"
 mounted=false
-hdiutil convert -quiet "$work/writable.dmg" -format UDZO -imagekey zlib-level=9 -o "$output" -ov
-hdiutil verify "$output"
+image="$work/installer.dmg"
+hdiutil convert -quiet "$work/writable.dmg" -format UDZO -imagekey zlib-level=9 -o "$image"
+hdiutil verify "$image"
+hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$work/mount" "$image"
+mounted=true
+if ! has_layout; then
+    echo "Final DMG is missing the Finder background or icon layout" >&2
+    exit 1
+fi
+hdiutil detach -quiet "$work/mount"
+mounted=false
+mv "$image" "$output"
 (cd build/releases && shasum -a 256 "$(basename "$output")" > "$(basename "$output").sha256")
 echo "DMG: $output"
