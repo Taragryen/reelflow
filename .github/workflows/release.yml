@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [Info.plist]
+  workflow_dispatch:
+
+concurrency:
+  group: reelflow-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check for a new version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh release view --json tagName --jq .tagName)
+          python3 Scripts/release-version.py "$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Build and verify universal packages
+        if: steps.version.outputs.version
+        run: |
+          bash release.sh
+          archs=$(xcrun lipo -archs build/Reelflow.app/Contents/MacOS/Reelflow)
+          grep -qw arm64 <<< "$archs"
+          grep -qw x86_64 <<< "$archs"
+          cd build/releases
+          unzip -tq Reelflow-*-universal.zip
+          shasum -a 256 -c ./*.sha256
+
+      - name: Run regression tests
+        if: steps.version.outputs.version
+        run: bash Scripts/test.sh
+
+      - name: Publish GitHub Release
+        if: steps.version.outputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          base="Reelflow-$VERSION-universal"
+          notes="$RUNNER_TEMP/notes.md"
+          if [[ -f "docs/releases/$VERSION.md" ]]; then
+            cat "docs/releases/$VERSION.md" > "$notes"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="v$VERSION" -f target_commitish="$GITHUB_SHA" --jq .body > "$notes"
+          fi
+          cat >> "$notes" <<EOF
+
+          ## Downloads
+
+          Open **$base.dmg** and drag Reelflow to Applications. A ZIP and SHA-256 checksums are also included.
+
+          Requires macOS 13 or later on Apple Silicon or Intel. The app is ad-hoc signed and is not notarized.
+          EOF
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --latest \
+            --title "Reelflow $VERSION" --notes-file "$notes" \
+            "build/releases/$base".{dmg,dmg.sha256,zip,zip.sha256}

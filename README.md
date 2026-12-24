@@ -33,6 +33,14 @@ bash build.sh
 open build/Reelflow.app
 ```
 
+Run `bash Scripts/test.sh` after building to exercise the update checker, media loader, localization, layout and playback.
+
+## Releases
+
+To publish, increase `CFBundleShortVersionString` (for example, `1.5.1`) and increment `CFBundleVersion` in `Info.plist`. Optionally add release notes in `docs/releases/1.5.1.md`. Push the changes to `main`.
+
+The [Release workflow](https://github.com/Taragryen/reelflow/actions/workflows/release.yml) checks that the version is newer than the latest GitHub Release. It builds and verifies the universal DMG and ZIP, runs the regression tests, then creates the version tag and publishes both packages with SHA-256 checksums. If a build fails, fix it and run the workflow manually on `main`. Existing tags are never overwritten.
+
 ## License
 
 [MIT](LICENSE)
