@@ -26,7 +26,7 @@ The app is not notarized. If macOS blocks it, follow [Apple’s instructions](ht
 
 ## Build
 
-Requires Apple’s command-line tools with the macOS 27 SDK.
+Requires Apple’s command-line tools with the macOS 26 SDK or later.
 
 ```sh
 bash build.sh

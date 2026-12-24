@@ -300,7 +300,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             glass.cornerRadius = 28
             glass.contentView = panelContent
             if #available(macOS 27.0, *) {
-                glass.effectIsInteractive = true
+                // The release runner builds with the macOS 26 SDK.
+                glass.setValue(true, forKey: "effectIsInteractive")
             }
             effect = glass
         } else {
