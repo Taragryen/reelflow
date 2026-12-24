@@ -60,7 +60,7 @@ func runMediaRegression(_ delegate: AppDelegate) throws {
     delegate.preferences = UserDefaults(suiteName: suite)!
     defer { delegate.preferences.removePersistentDomain(forName: suite) }
     delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
-    try check(delegate.loopEnabled && delegate.loopButton.state == .on, "loop defaults to enabled")
+    try check(delegate.loopEnabled && delegate.loopSwitch.state == .on, "loop defaults to enabled")
     delegate.files = [imageURL, videoURL]
     delegate.index = 0
     delegate.playing = true
@@ -205,10 +205,10 @@ func runMediaRegression(_ delegate: AppDelegate) throws {
     delegate.nextFolder()
     try check(!delegate.nextFolderButton.isEnabled && delegate.index == 0,
               "single folder disables folder skip")
-    delegate.loopButton.state = .off
+    delegate.loopSwitch.state = .off
     delegate.loopChanged()
     delegate.restoreSettings()
-    try check(!delegate.loopEnabled && delegate.loopButton.state == .off &&
+    try check(!delegate.loopEnabled && delegate.loopSwitch.state == .off &&
               delegate.preferences.object(forKey: "loopPlayback") as? Bool == false,
               "loop setting persists and restores")
     delegate.files = [imageURL, videoURL]
@@ -225,7 +225,7 @@ func runMediaRegression(_ delegate: AppDelegate) throws {
     delegate.showImage()
     try check(wait(5, until: { delegate.playbackEnded }) && !delegate.playing && delegate.timer == nil,
               "single photo completes with loop disabled")
-    delegate.loopButton.state = .on
+    delegate.loopSwitch.state = .on
     delegate.loopChanged()
     delegate.playing = true
     delegate.showImage()

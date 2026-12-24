@@ -37,6 +37,11 @@ func runLocalizationRegression(_ delegate: AppDelegate) {
         delegate.languagePicker.selectItem(at: selection)
         delegate.languageChanged()
         settle()
+        let appMenu = NSApp.mainMenu?.items.first?.submenu
+        let updates = appMenu?.items.first { $0.action == #selector(AppDelegate.checkForUpdates) }
+        check(updates?.title == (selection == 1 ? "Check for Updates…" : "检查更新…") &&
+              updates?.target === delegate, "update command follows language and targets the delegate")
+        check(delegate.tr("update_available", "1.10.0").contains("1.10.0"), "update version is formatted")
         check(delegate.chooseButton.toolTip == title && delegate.chooseButton.title.isEmpty && delegate.welcomeView.chooseButton.title == title, "switch updates visible controls")
         check(!delegate.welcomeView.isHidden && delegate.playbackPanel.isHidden, "empty launch shows welcome instead of playback controls")
         check(delegate.interval.indexOfSelectedItem == 4, "switch preserves photo duration")
@@ -45,8 +50,14 @@ func runLocalizationRegression(_ delegate: AppDelegate) {
         delegate.showSettings()
         settle()
         let settings = delegate.settingsPopover.contentViewController!.view
-        check(delegate.loopButton.title == delegate.tr("loop_playback"), "loop control follows language")
-        for control in [delegate.durationTitle, delegate.interval, delegate.loopButton, delegate.resizeMode, delegate.languageTitle, delegate.languagePicker, delegate.appearanceTitle, delegate.appearancePicker] {
+        check(delegate.loopTitle.stringValue == delegate.tr("loop_playback") &&
+              delegate.loopSwitch.accessibilityLabel() == delegate.loopTitle.stringValue, "loop control follows language")
+        func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: settings) }
+        check(abs(frame(delegate.loopTitle).minX - frame(delegate.durationTitle).minX) < 1 &&
+              abs(frame(delegate.loopSwitch).maxX - frame(delegate.interval).maxX) < 4 &&
+              abs(frame(delegate.loopSwitch).maxX - (settings.bounds.maxX - 20)) < 4,
+              "loop label and switch align with settings edges")
+        for control in [delegate.durationTitle, delegate.interval, delegate.loopTitle, delegate.loopSwitch, delegate.resizeMode, delegate.languageTitle, delegate.languagePicker, delegate.appearanceTitle, delegate.appearancePicker] {
             check(settings.bounds.contains(control.convert(control.bounds, to: settings)), "settings control fits localized popover")
         }
         delegate.settingsPopover.performClose(nil)

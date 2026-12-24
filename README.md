@@ -18,6 +18,8 @@ A lightweight native macOS app for playing photos and videos from multiple folde
 
 Download the DMG from [GitHub Releases](https://github.com/Taragryen/reelflow/releases/latest), open it, and drag **Reelflow** to **Applications**. Eject the disk image when finished.
 
+Choose **Reelflow → Check for Updates…** to check GitHub for a newer release. If one is available, choose **View on GitHub** to download it and follow the same installation steps.
+
 Requires macOS 13 or later. Universal build for Apple Silicon and Intel; tested on Apple Silicon with macOS 27.
 
 The app is not notarized. If macOS blocks it, follow [Apple’s instructions](https://support.apple.com/en-us/102445) to open it only if you trust the download.

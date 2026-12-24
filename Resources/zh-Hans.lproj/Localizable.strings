@@ -10,6 +10,17 @@
 "photo_duration" = "每张图片显示时长";
 "seconds" = "%ld 秒";
 "video_progress" = "视频进度";
+"check_updates" = "检查更新…";
+"checking_updates" = "正在从 GitHub 检查更新…";
+"update_available" = "发现新版本 Reelflow %@";
+"update_details" = "你正在使用 Reelflow %@。请前往 GitHub 下载新版本。";
+"up_to_date" = "Reelflow 已是最新版本";
+"current_version" = "你正在使用 Reelflow %@。";
+"update_failed" = "无法检查更新";
+"update_failed_help" = "请稍后重试，或前往 GitHub 查看最新版本。";
+"view_release" = "前往 GitHub";
+"cancel" = "取消";
+"ok" = "好";
 "quit" = "退出 Reelflow";
 "file" = "文件";
 "start" = "开始轮播";

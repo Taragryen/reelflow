@@ -110,7 +110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var mediaFailed = false
     var videoEnded = false
     var playbackEnded = false
-    let loopButton = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    let loopTitle = NSTextField(labelWithString: "")
+    let loopSwitch = NSSwitch()
     var loopEnabled: Bool { preferences.object(forKey: "loopPlayback") as? Bool ?? true }
     var localizer = Localizer()
     var localizedButtons: [(NSButton, String)] = []
@@ -228,28 +229,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let settingsController = NSViewController()
         settingsController.view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 244))
         let intervalRow = NSStackView(views: [durationTitle, interval])
-        intervalRow.spacing = 16
         languagePicker.target = self
         languagePicker.action = #selector(languageChanged)
         let languageRow = NSStackView(views: [languageTitle, languagePicker])
-        languageRow.spacing = 16
         let resizeRow = NSStackView(views: [resizeTitle, resizeMode])
-        resizeRow.spacing = 16
         appearancePicker.target = self
         appearancePicker.action = #selector(appearanceChanged)
         let appearanceRow = NSStackView(views: [appearanceTitle, appearancePicker])
-        appearanceRow.spacing = 16
         for picker in [interval, resizeMode, languagePicker, appearancePicker] {
             picker.widthAnchor.constraint(equalToConstant: 150).isActive = true
         }
-        loopButton.target = self
-        loopButton.action = #selector(loopChanged)
-        let settingsContent = NSStackView(views: [intervalRow, loopButton, resizeRow, languageRow, appearanceRow])
-        NSLayoutConstraint.activate([
-            resizeTitle.widthAnchor.constraint(equalTo: durationTitle.widthAnchor),
-            languageTitle.widthAnchor.constraint(equalTo: durationTitle.widthAnchor),
-            appearanceTitle.widthAnchor.constraint(equalTo: durationTitle.widthAnchor)
-        ])
+        loopSwitch.target = self
+        loopSwitch.action = #selector(loopChanged)
+        let loopRow = NSStackView(views: [loopTitle, loopSwitch])
+        loopSwitch.setContentHuggingPriority(.required, for: .horizontal)
+        let rows = [intervalRow, loopRow, resizeRow, languageRow, appearanceRow]
+        let settingsContent = NSStackView(views: rows)
+        for row in rows {
+            row.spacing = 16
+            row.alignment = .centerY
+            row.distribution = .fill
+            row.widthAnchor.constraint(equalTo: settingsContent.widthAnchor).isActive = true
+        }
+        loopRow.heightAnchor.constraint(equalTo: intervalRow.heightAnchor).isActive = true
         settingsContent.orientation = .vertical
         settingsContent.alignment = .leading
         settingsContent.spacing = 16
@@ -257,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         settingsController.view.addSubview(settingsContent)
         NSLayoutConstraint.activate([
             settingsContent.leadingAnchor.constraint(equalTo: settingsController.view.leadingAnchor, constant: 20),
-            settingsContent.trailingAnchor.constraint(lessThanOrEqualTo: settingsController.view.trailingAnchor, constant: -20),
+            settingsContent.trailingAnchor.constraint(equalTo: settingsController.view.trailingAnchor, constant: -20),
             settingsContent.centerYAnchor.constraint(equalTo: settingsController.view.centerYAnchor)
         ])
         settingsPopover.contentViewController = settingsController
@@ -383,9 +385,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         welcomeView.settingsButton.toolTip = tr("settings")
         welcomeView.settingsButton.setAccessibilityLabel(tr("settings"))
         durationTitle.stringValue = tr("photo_duration")
-        loopButton.title = tr("loop_playback")
-        loopButton.toolTip = tr("loop_help")
-        loopButton.setAccessibilityLabel(tr("loop_playback"))
+        loopTitle.stringValue = tr("loop_playback")
+        loopTitle.toolTip = tr("loop_help")
+        loopSwitch.toolTip = loopTitle.toolTip
+        loopSwitch.setAccessibilityLabel(loopTitle.stringValue)
         resizeTitle.stringValue = tr("window_size")
         let selectedResizeMode = max(0, resizeMode.indexOfSelectedItem)
         resizeMode.removeAllItems()
@@ -475,6 +478,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appItem = NSMenuItem()
         menu.addItem(appItem)
         let appMenu = NSMenu()
+        let updates = appMenu.addItem(withTitle: tr("check_updates"), action: #selector(checkForUpdates), keyEquivalent: "")
+        updates.target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: tr("quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         let fileItem = NSMenuItem()
@@ -484,6 +490,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         open.target = self
         fileItem.submenu = fileMenu
         NSApp.mainMenu = menu
+    }
+
+    @objc func checkForUpdates() {
+        guard window.attachedSheet == nil else { return }
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let progress = NSAlert()
+        progress.messageText = tr("checking_updates")
+        progress.addButton(withTitle: tr("cancel")).keyEquivalent = "\u{1b}"
+        let task = Task { @MainActor in
+            let result = await UpdateChecker.check(current: current)
+            guard !Task.isCancelled, window.attachedSheet === progress.window else { return }
+            window.endSheet(progress.window)
+            showUpdateResult(result, current: current)
+        }
+        progress.beginSheetModal(for: window) { _ in task.cancel() }
+    }
+
+    func showUpdateResult(_ result: UpdateChecker.Result, current: String) {
+        let alert = NSAlert()
+        switch result {
+        case .available(let latest):
+            alert.messageText = tr("update_available", latest)
+            alert.informativeText = tr("update_details", current)
+        case .upToDate:
+            alert.messageText = tr("up_to_date")
+            alert.informativeText = tr("current_version", current)
+            alert.addButton(withTitle: tr("ok"))
+            alert.beginSheetModal(for: window)
+            return
+        case .failed:
+            alert.alertStyle = .warning
+            alert.messageText = tr("update_failed")
+            alert.informativeText = tr("update_failed_help")
+        }
+        alert.addButton(withTitle: tr("view_release"))
+        alert.addButton(withTitle: tr("cancel"))
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn {
+                NSWorkspace.shared.open(UpdateChecker.latestURL)
+            }
+        }
     }
 
     @objc func chooseFolders() {
@@ -796,7 +843,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             preferences.set(true, forKey: "legacySettingsMigrated")
         }
         applyAppearance()
-        loopButton.state = loopEnabled ? .on : .off
+        loopSwitch.state = loopEnabled ? .on : .off
         let seconds = preferences.double(forKey: "imageDisplayDuration")
         interval.selectItem(at: imageDurations.firstIndex(of: seconds) ?? 2)
         resizeMode.selectItem(at: preferences.bool(forKey: "resizeWindowToMedia") ? 1 : 0)
@@ -835,7 +882,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func loopChanged() {
-        preferences.set(loopButton.state == .on, forKey: "loopPlayback")
+        preferences.set(loopSwitch.state == .on, forKey: "loopPlayback")
         scheduleTimer()
     }
 
@@ -962,6 +1009,8 @@ app.setActivationPolicy(.regular)
 exportWelcome(delegate)
 #elseif LOCALIZATION_TEST
 runLocalizationRegression(delegate)
+#elseif UPDATE_TEST
+runUpdateRegression()
 #elseif DEMO_EXPORT
 exportDemo(delegate)
 #elseif LAYOUT_TEST
